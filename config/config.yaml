@@ -1,0 +1,61 @@
+server:
+    web_port: 8081
+    log_level: debug
+    log_max_size_mb: 10     # 后台日志单文件大小上限（MB），超过后轮转
+    log_max_age_days: 7     # 轮转日志保留天数，超期自动删除
+    data_dir: ./data
+    bind_addr: 0.0.0.0
+sip:
+    device_id: "34020000001320000001"
+    platform_id: "34020000002000000001"
+    server_ip: 192.168.1.10
+    server_port: 5060
+    domain: "3402000000"
+    username: admin
+    password: "123456"
+    expires: 3600              # 注册有效期（秒），设备按其 4/5 自动刷新
+    heartbeat_interval: 60
+    channel_id: "34020000001320000011"
+    transport: UDP
+device:
+    name: 模拟摄像头01
+    manufacturer: GoSimulator
+    model: GS-CAM-001
+    civil_code: "3402000000"
+    address: 测试机房A区
+    owner: 测试部门
+    parental: 0
+    safety_way: 0
+    register_way: 0
+    secrecy: 0
+# 多通道配置：可配置多个通道，每个通道可单独指定视频源
+# source 填 uploads 目录下的文件名（也可填文件ID/路径），留空则使用默认当前文件
+channels:
+    - id: "34020000001320000011"
+      name: 通道1
+      source: ""
+rtp:
+    local_port: 6000
+    payload_type: 96
+    ssrc: 0                # 0=按标准自动生成；会话优先使用 INVITE 中下发的 y=
+    max_packet_size: 1400
+
+# SDP 应答中的 f= 媒体描述（GB/T 28181-2016 附录 G）
+# 默认不下发 f= 行（f= 为可选字段）；需要时取消注释并按实际码流填写，
+# 否则平台可能按错误的编码/分辨率配置解码器
+# f=v/编码格式/分辨率/帧率/码率类型/码率大小a/编码格式/码率大小/采样率
+# sdp:
+#     video_codec: 2          # 1 MPEG-4 / 2 H.264 / 3 SVAC / 4 3GP / 5 H.265
+#     resolution: "6"         # 1 QCIF / 2 CIF / 3 4CIF / 4 D1 / 5 720P / 6 1080P，其他填 WxH（如 2688x1520）
+#     frame_rate: 25          # 帧率 0~99
+#     bitrate_type: 2         # 1 固定码率 / 2 可变码率
+#     bitrate_size: 4096      # 视频码率（kb/s）
+#     audio_codec: 0          # 0 无音频（输出 a///）/ 1 G.711 / 2 G.723.1 / 3 G.729 / 4 G.722.1 / 5 SVAC / 6 AAC
+#     audio_bitrate: 0        # 音频码率档位 1~30
+#     audio_sample_rate: 0    # 采样率档位 1~17
+files:
+    upload_dir: ./uploads
+    max_file_size: unlimited
+    allowed_extensions:
+        - .dump
+        - .rtp

@@ -1,0 +1,24 @@
+# 构建产物
+/build/
+/package/gb28181-simulator-package/gb28181-simulator*
+/package/gb28181-simulator-package/*.zip
+
+# 运行时生成
+/logs/
+/data/
+/config/.gb28181-simulator.state
+/package/gb28181-simulator-package/logs/
+/package/gb28181-simulator-package/data/
+/package/gb28181-simulator-package/config/.gb28181-simulator.state
+/uploads/*
+!/uploads/metadata.json
+/package/gb28181-simulator-package/uploads/*
+!/package/gb28181-simulator-package/uploads/metadata.json
+
+# 本地工具与个人配置
+.claude/
+.qoder/
+.vscode/
+.idea/
+*.log
+*.exe

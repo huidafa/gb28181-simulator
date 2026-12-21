@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{.title}}</title>
+    <link href="/static/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/css/all.min.css" rel="stylesheet">
+    <style>
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+        }
+        .status-online { background-color: #28a745; }
+        .status-offline { background-color: #dc3545; }
+        .status-warning { background-color: #ffc107; }
+        
+        .card-stat {
+            border-left: 4px solid #007bff;
+        }
+        
+        .file-item {
+            border: 1px solid #dee2e6;
+            border-radius: 0.375rem;
+            padding: 1rem;
+            margin-bottom: 0.5rem;
+            transition: all 0.2s;
+        }
+        
+        .file-item:hover {
+            box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+        }
+        
+        .file-item.current {
+            border-color: #007bff;
+            background-color: #f8f9fa;
+        }
+
+        .file-thumb {
+            width: 160px;
+            height: 90px;
+            flex: 0 0 160px;
+            margin-right: 1rem;
+            border: 1px solid #dee2e6;
+            border-radius: 0.375rem;
+            background-color: #f8f9fa;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .file-thumb img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .file-thumb-placeholder {
+            display: none;
+            width: 100%;
+            height: 100%;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.25rem;
+            color: #adb5bd;
+            font-size: 0.75rem;
+        }
+
+        .file-details {
+            display: none;
+        }
+
+        #filesList.show-file-details .file-details {
+            display: block;
+        }
+        
+        /* 标签页内容显示控制 */
+        .tab-content {
+            display: none;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="#">
+                <i class="fas fa-video"></i>
+                GB28181模拟摄像头
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <button class="btn btn-outline-light" onclick="restartDevice()">
+                            <i class="fas fa-redo"></i> 重启设备
+                        </button>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid mt-4">
+        <div class="row">
+            <!-- 侧边栏 -->
+            <div class="col-md-3">
+                <div class="card">
+                    <div class="list-group list-group-flush">
+                        <a href="#dashboard" class="list-group-item list-group-item-action active" data-tab="dashboard">
+                            <i class="fas fa-home"></i> 仪表板
+                        </a>
+                        <a href="#config" class="list-group-item list-group-item-action" data-tab="config">
+                            <i class="fas fa-cog"></i> 配置管理
+                        </a>
+                        <a href="#files" class="list-group-item list-group-item-action" data-tab="files">
+                            <i class="fas fa-folder"></i> 文件管理
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 主内容区域 -->
+            <div class="col-md-9">
+                <!-- 仪表板 -->
+                <div id="dashboard" class="tab-content active">
+                    <div class="row">
+                        <div class="col-md-4 mb-4">
+                            <div class="card card-stat">
+                                <div class="card-body">
+                                    <h5 class="card-title">
+                                        <i class="fas fa-server"></i> SIP注册状态
+                                    </h5>
+                                    <p class="card-text">
+                                        <span class="status-indicator status-offline" id="sipStatusIndicator"></span>
+                                        <span id="sipStatusText">未注册</span>
+                                    </p>
+                                    <small class="text-muted" id="sipServerInfo">服务器: 未知</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4 mb-4">
+                            <div class="card card-stat">
+                                <div class="card-body">
+                                    <h5 class="card-title">
+                                        <i class="fas fa-signal"></i> 设备状态
+                                    </h5>
+                                    <p class="card-text">
+                                        <span class="status-indicator status-offline" id="deviceStatusIndicator"></span>
+                                        <span id="deviceStatusText">离线</span>
+                                    </p>
+                                    <small class="text-muted" id="lastHeartbeat">最后心跳: 未知</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4 mb-4">
+                            <div class="card card-stat">
+                                <div class="card-body">
+                                    <h5 class="card-title">
+                                        <i class="fas fa-play-circle"></i> 流媒体状态
+                                    </h5>
+                                    <p class="card-text">
+                                        <span class="status-indicator status-offline" id="streamStatusIndicator"></span>
+                                        <span id="streamStatusText">未发送</span>
+                                    </p>
+                                    <small class="text-muted" id="streamSummary">等待平台点播</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SIP注册详情 -->
+                    <div class="card mb-4">
+                        <div class="card-header">
+                            <i class="fas fa-network-wired"></i> SIP注册详情
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <p><strong>设备ID:</strong> <span id="deviceIdInfo">未知</span></p>
+                                    <p><strong>平台ID:</strong> <span id="platformIdInfo">未知</span></p>
+                                    <p><strong>SIP服务器:</strong> <span id="sipServerDetails">未知</span></p>
+                                </div>
+                                <div class="col-md-6">
+                                    <p><strong>注册状态:</strong> <span id="sipRegistrationStatus">未注册</span></p>
+                                    <p><strong>注册时间:</strong> <span id="sipRegistrationTime">未知</span></p>
+                                    <p><strong>最后心跳:</strong> <span id="sipLastHeartbeat">未知</span></p>
+                                </div>
+                            </div>
+                            <div id="sipErrorMessage" class="alert alert-danger" style="display: none;"></div>
+                        </div>
+                    </div>
+
+                    <!-- 活跃推流详情 -->
+                    <div class="card mb-4">
+                        <div class="card-header">
+                            <i class="fas fa-chart-line"></i> 活跃推流详情
+                        </div>
+                        <div class="card-body">
+                            <div class="row mb-3">
+                                <div class="col-md-3">
+                                    <p class="mb-1 text-muted"><small>活跃通道数</small></p>
+                                    <h5 class="mb-0" id="activeStreamCount">0</h5>
+                                </div>
+                                <div class="col-md-3">
+                                    <p class="mb-1 text-muted"><small>总发送速率</small></p>
+                                    <h5 class="mb-0"><span id="sendRate">0</span> <small class="text-muted">包/秒</small></h5>
+                                </div>
+                                <div class="col-md-3">
+                                    <p class="mb-1 text-muted"><small>累计发送包数</small></p>
+                                    <h5 class="mb-0" id="totalPacketsSent">0</h5>
+                                </div>
+                                <div class="col-md-3">
+                                    <p class="mb-1 text-muted"><small>最长运行时长</small></p>
+                                    <h5 class="mb-0" id="totalRuntime">00:00:00</h5>
+                                </div>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-hover align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>通道</th>
+                                            <th>通道ID</th>
+                                            <th>视频源文件</th>
+                                            <th>循环轮数</th>
+                                            <th>每轮包数</th>
+                                            <th>发送速率(包/秒)</th>
+                                            <th>累计发送包数</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="activeStreamsBody">
+                                        <tr><td colspan="7" class="text-center text-muted py-3">暂无活跃推流，等待平台点播</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 配置管理 -->
+                <div id="config" class="tab-content">
+                    <div class="card mb-4">
+                        <div class="card-header">
+                            <i class="fas fa-network-wired"></i> SIP配置
+                        </div>
+                        <div class="card-body">
+                            <form id="sipConfigForm">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <div class="mb-3">
+                                            <label class="form-label">设备ID</label>
+                                            <input type="text" class="form-control" name="device_id" maxlength="20">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">平台ID</label>
+                                            <input type="text" class="form-control" name="platform_id" maxlength="20">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">SIP服务器IP</label>
+                                            <input type="text" class="form-control" name="server_ip">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">SIP服务器端口</label>
+                                            <input type="number" class="form-control" name="server_port" min="1" max="65535">
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="mb-3">
+                                            <label class="form-label">SIP域</label>
+                                            <input type="text" class="form-control" name="domain">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">用户名</label>
+                                            <input type="text" class="form-control" name="username">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">密码</label>
+                                            <input type="password" class="form-control" name="password">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">心跳间隔(秒)</label>
+                                            <input type="number" class="form-control" name="heartbeat_interval" min="10" max="3600" value="60">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">注册过期时间(秒)</label>
+                                            <input type="number" class="form-control" name="expires" min="300" max="7200" value="3600">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">传输协议</label>
+                                            <select class="form-control" name="transport">
+                                                <option value="UDP">UDP</option>
+                                                <option value="TCP">TCP</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="fas fa-save"></i> 保存SIP配置
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="card mb-4">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <span><i class="fas fa-layer-group"></i> 通道管理与视频源</span>
+                            <button type="button" class="btn btn-sm btn-primary" id="addChannelBtn">
+                                <i class="fas fa-plus"></i> 添加通道
+                            </button>
+                        </div>
+                        <div class="card-body">
+                            <p class="text-muted">设备可同时提供多个 GB28181 通道，每个通道可指定不同的 rtpdump 视频源；视频源留空则使用文件管理中的默认当前文件。</p>
+                            <div id="channelsList"></div>
+                            <button type="button" class="btn btn-primary mt-3" id="saveChannelsBtn">
+                                <i class="fas fa-save"></i> 保存通道配置
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <i class="fas fa-video"></i> 设备信息
+                        </div>
+                        <div class="card-body">
+                            <form id="deviceConfigForm">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <div class="mb-3">
+                                            <label class="form-label">设备名称</label>
+                                            <input type="text" class="form-control" name="name">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">设备厂商</label>
+                                            <input type="text" class="form-control" name="manufacturer">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">设备型号</label>
+                                            <input type="text" class="form-control" name="model">
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="mb-3">
+                                            <label class="form-label">行政区域</label>
+                                            <input type="text" class="form-control" name="civil_code">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">安装地址</label>
+                                            <input type="text" class="form-control" name="address">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">设备归属</label>
+                                            <input type="text" class="form-control" name="owner">
+                                        </div>
+                                    </div>
+                                </div>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="fas fa-save"></i> 保存设备信息
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 文件管理 -->
+                <div id="files" class="tab-content">
+                    <div class="card mb-4">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <span><i class="fas fa-upload"></i> 文件上传</span>
+                            <button class="btn btn-sm btn-primary" onclick="$('#fileInput').click()">
+                                <i class="fas fa-plus"></i> 上传文件
+                            </button>
+                        </div>
+                        <div class="card-body">
+                            <input type="file" id="fileInput" style="display: none" accept=".dump,.rtp">
+                            <div id="uploadProgress" class="progress mb-3" style="display: none">
+                                <div class="progress-bar" id="uploadProgressBar"></div>
+                            </div>
+                            <p class="text-muted">支持的文件格式: .dump, .rtp</p>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <span><i class="fas fa-list"></i> 文件列表</span>
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" id="showFileDetails">
+                                <label class="form-check-label" for="showFileDetails">显示文件详情</label>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div id="filesList"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/jquery-3.6.0.min.js"></script>
+    <script>
+        // 全局变量
+        let statusUpdateInterval;
+        let rtpStatsInterval;
+        let availableFiles = [];
+        let channelsConfig = [];
+
+        // 页面加载完成后初始化
+        $(document).ready(function() {
+            initTabs();
+            loadDeviceStatus();
+            loadSIPStatus();
+            loadRTPStats();
+            loadFilesList();
+            initFileUpload();
+            initFileDetailsToggle();
+            
+            // 启动定时更新
+            statusUpdateInterval = setInterval(function() {
+                loadDeviceStatus();
+                loadSIPStatus();
+            }, 5000);
+            rtpStatsInterval = setInterval(loadRTPStats, 2000);
+        });
+
+        // 标签页切换
+        function initTabs() {
+            $('.list-group-item-action').click(function(e) {
+                e.preventDefault();
+                
+                // 移除所有活动状态
+                $('.list-group-item-action').removeClass('active');
+                $('.tab-content').removeClass('active');
+                
+                // 添加当前活动状态
+                $(this).addClass('active');
+                const tabId = $(this).data('tab');
+                $(`#${tabId}`).addClass('active');
+                
+                // 特殊处理
+                if (tabId === 'files') {
+                    loadFilesList();
+                } else if (tabId === 'config') {
+                    loadConfigData();
+                }
+            });
+        }
+
+        // 加载SIP注册状态
+        function loadSIPStatus() {
+            $.get('/api/device/sip-status', function(response) {
+                if (response.success) {
+                    const sipStatus = response.data;
+                    
+                    // 更新SIP注册状态指示器
+                    if (sipStatus.registered) {
+                        $('#sipStatusIndicator').removeClass('status-offline status-warning').addClass('status-online');
+                        $('#sipStatusText').text('已注册');
+                    } else {
+                        $('#sipStatusIndicator').removeClass('status-online status-warning').addClass('status-offline');
+                        $('#sipStatusText').text('未注册');
+                    }
+                    
+                    // 更新SIP服务器信息
+                    if (sipStatus.server_info) {
+                        $('#sipServerInfo').text('服务器: ' + sipStatus.server_info);
+                        $('#sipServerDetails').text(sipStatus.server_info);
+                    }
+                    
+                    // 更新设备和平台ID
+                    if (sipStatus.device_id) {
+                        $('#deviceIdInfo').text(sipStatus.device_id);
+                    }
+                    if (sipStatus.platform_id) {
+                        $('#platformIdInfo').text(sipStatus.platform_id);
+                    }
+                    
+                    // 更新注册状态详情
+                    $('#sipRegistrationStatus').text(sipStatus.registered ? '已注册' : '未注册');
+                    
+                    // 更新注册时间
+                    if (sipStatus.registration_time) {
+                        $('#sipRegistrationTime').text(new Date(sipStatus.registration_time).toLocaleString());
+                    } else {
+                        $('#sipRegistrationTime').text('未知');
+                    }
+                    
+                    // 更新最后心跳
+                    if (sipStatus.last_heartbeat) {
+                        $('#sipLastHeartbeat').text(new Date(sipStatus.last_heartbeat).toLocaleString());
+                    } else {
+                        $('#sipLastHeartbeat').text('未知');
+                    }
+                    
+                    // 显示错误信息
+                    if (sipStatus.error_message) {
+                        $('#sipErrorMessage').text(sipStatus.error_message).show();
+                    } else {
+                        $('#sipErrorMessage').hide();
+                    }
+                }
+            }).catch(function() {
+                $('#sipStatusIndicator').removeClass('status-online status-warning').addClass('status-offline');
+                $('#sipStatusText').text('连接失败');
+                $('#sipServerInfo').text('服务器: 连接失败');
+            });
+        }
+
+        // 加载设备状态
+        function loadDeviceStatus() {
+            $.get('/api/device/status', function(response) {
+                if (response.success) {
+                    const status = response.data;
+                    
+                    // 更新设备运行状态（不再SIP状态的主要指示）
+                    if (status.is_running) {
+                        $('#deviceStatusIndicator').removeClass('status-offline').addClass('status-online');
+                        $('#deviceStatusText').text('运行中');
+                    } else {
+                        $('#deviceStatusIndicator').removeClass('status-online').addClass('status-offline');
+                        $('#deviceStatusText').text('已停止');
+                    }
+                    
+                    // 更新流状态
+                    if (status.stream_active) {
+                        $('#streamStatusIndicator').removeClass('status-offline').addClass('status-online');
+                        const count = status.stream_count || 1;
+                        $('#streamStatusText').text(count > 1 ? '发送中 (' + count + '路)' : '发送中');
+                    } else {
+                        $('#streamStatusIndicator').removeClass('status-online').addClass('status-offline');
+                        $('#streamStatusText').text('未发送');
+                    }
+                    
+                    // 更新其他信息
+                    if (status.last_heartbeat) {
+                        $('#lastHeartbeat').text('最后心跳: ' + new Date(status.last_heartbeat).toLocaleString());
+                    }
+                    
+                    if (!status.stream_active) {
+                        $('#streamSummary').text('等待平台点播').removeAttr('title');
+                    }
+                }
+            }).catch(function() {
+                $('#deviceStatusIndicator').removeClass('status-online').addClass('status-offline');
+                $('#deviceStatusText').text('连接失败');
+            });
+        }
+
+        // 加载RTP统计与活跃推流详情
+        function loadRTPStats() {
+            $.get('/api/stats/rtp', function(response) {
+                if (response.success) {
+                    const stats = response.data || {};
+                    const channels = Array.isArray(stats.channels) ? stats.channels : [];
+                    
+                    // 更新汇总指标
+                    $('#activeStreamCount').text(channels.length || stats.stream_count || 0);
+                    $('#sendRate').text(Math.round(stats.send_rate || 0));
+                    $('#totalPacketsSent').text(stats.total_packets_sent || 0);
+                    
+                    // 更新最长运行时长
+                    const duration = Math.floor((stats.total_runtime || 0) / 1000000000);
+                    const hours = Math.floor(duration / 3600);
+                    const minutes = Math.floor((duration % 3600) / 60);
+                    const seconds = duration % 60;
+                    $('#totalRuntime').text(
+                        String(hours).padStart(2, '0') + ':' +
+                        String(minutes).padStart(2, '0') + ':' +
+                        String(seconds).padStart(2, '0')
+                    );
+                    
+                    // 逐路展示活跃通道与视频源
+                    renderActiveStreams(channels);
+                    updateStreamSummary(channels);
+                }
+            });
+        }
+
+        // 取文件名（兼容 Windows/Unix 路径）
+        function baseName(path) {
+            if (!path) return '-';
+            const normalized = String(path).replace(/\\/g, '/');
+            const parts = normalized.split('/');
+            return parts[parts.length - 1] || normalized;
+        }
+
+        // 渲染活跃推流通道表格
+        function renderActiveStreams(channels) {
+            const tbody = $('#activeStreamsBody');
+            if (!channels || channels.length === 0) {
+                tbody.html('<tr><td colspan="7" class="text-center text-muted py-3">暂无活跃推流，等待平台点播</td></tr>');
+                return;
+            }
+            let html = '';
+            channels.forEach(function(ch) {
+                const name = ch.channel_name || ch.channel_id || '未知通道';
+                const id = ch.channel_id || '-';
+                const source = ch.source_file || '-';
+                html += '<tr>' +
+                    '<td>' + escapeHtml(name) + '</td>' +
+                    '<td><code>' + escapeHtml(id) + '</code></td>' +
+                    '<td title="' + escapeHtml(source) + '">' + escapeHtml(baseName(source)) + '</td>' +
+                    '<td>' + (ch.loop_count || 0) + '</td>' +
+                    '<td>' + (ch.packets_per_loop || 0) + '</td>' +
+                    '<td>' + Math.round(ch.send_rate || 0) + '</td>' +
+                    '<td>' + (ch.total_packets_sent || 0) + '</td>' +
+                    '</tr>';
+            });
+            tbody.html(html);
+        }
+
+        // 更新流媒体状态卡片副标题，展示当前活跃通道
+        function updateStreamSummary(channels) {
+            const summary = $('#streamSummary');
+            if (!channels || channels.length === 0) {
+                summary.text('等待平台点播').removeAttr('title');
+                return;
+            }
+            const names = channels.map(function(ch) {
+                return ch.channel_name || ch.channel_id || '未命名通道';
+            });
+            const shown = names.slice(0, 3).join('、') + (names.length > 3 ? ' 等' + names.length + '路' : '');
+            summary.attr('title', names.join('、')).text('活跃通道: ' + shown);
+        }
+
+        // 加载文件列表
+        function loadFilesList() {
+            // 同时获取文件列表和当前选中的文件
+            Promise.all([
+                $.get('/api/files'),
+                $.get('/api/files/current')
+            ]).then(function(responses) {
+                const filesResponse = responses[0];
+                const currentResponse = responses[1];
+                
+                if (filesResponse.success) {
+                    let files = filesResponse.data || [];
+                    const currentFile = currentResponse.success ? currentResponse.data.current_file : '';
+                    
+                    // 按上传时间降序排序（最新上传的在前）
+                    files.sort(function(a, b) {
+                        return new Date(b.upload_time) - new Date(a.upload_time);
+                    });
+                    
+                    const container = $('#filesList');
+                    container.empty();
+                    
+                    if (files.length === 0) {
+                        container.html('<p class="text-muted">暂无文件</p>');
+                        return;
+                    }
+                    
+                    files.forEach(function(file) {
+                        const isCurrent = file.path === currentFile;
+                        // 构建网络指标显示内容
+                        let networkMetrics = '';
+                        if (file.packet_loss_count !== undefined) {
+                            networkMetrics = `
+                                <div class="mt-2">
+                                    <small class="text-muted">
+                                        丢包: ${file.packet_loss_count} (${(file.packet_loss_rate * 100).toFixed(2)}%) | 
+                                        抖动: ${(file.avg_jitter || 0).toFixed(2)}ms | 
+                                        延迟: ${(file.avg_delay || 0).toFixed(2)}ms | 
+                                        乱序: ${(file.out_of_order_rate * 100 || 0).toFixed(2)}% | 
+                                        重复: ${(file.duplicate_rate * 100 || 0).toFixed(2)}%
+                                    </small>
+                                </div>
+                            `;
+                        }
+                        
+                        const usages = Array.isArray(file.used_by_channels) ? file.used_by_channels : [];
+                        let usageHtml = '';
+                        if (usages.length > 0) {
+                            const badges = usages.map(function(usage) {
+                                const channelName = escapeHtml(usage.channel_name || usage.channel_id || '未知通道');
+                                let stateLabel = '已配置';
+                                let stateClass = 'bg-secondary';
+                                if (usage.active) {
+                                    stateLabel = '推流中';
+                                    stateClass = 'bg-success';
+                                } else if (usage.default_source) {
+                                    stateLabel = '默认视频源';
+                                    stateClass = 'bg-info text-dark';
+                                }
+                                return '<span class="badge ' + stateClass + ' me-1 mb-1" title="' + escapeHtml(usage.channel_id || '') + '">' +
+                                    channelName + ' · ' + stateLabel + '</span>';
+                            }).join('');
+                            usageHtml = '<div class="mt-1">' + badges + '</div>';
+                        } else {
+                            usageHtml = '';
+                        }
+
+                        const fileItem = $(`
+                            <div class="file-item ${isCurrent ? 'current' : ''}">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div class="d-flex align-items-start">
+                                        <div class="file-thumb">
+                                            <img src="/api/files/${encodeURIComponent(file.id)}/thumbnail" alt="${escapeHtml(file.name)} 缩略图" loading="lazy" decoding="async" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                                            <div class="file-thumb-placeholder"><i class="fas fa-image"></i><span>暂无缩略图</span></div>
+                                        </div>
+                                        <div>
+                                            <h6 class="mb-1">
+                                                ${file.name}
+                                                ${isCurrent ? '<span class="badge bg-primary ms-2">默认</span>' : ''}
+                                            </h6>
+                                            ${usageHtml}
+                                            <div class="file-details mt-1">
+                                                <p class="mb-1 text-muted">
+                                                    大小: ${formatFileSize(file.size)} | 
+                                                    包数: ${file.packet_count} | 
+                                                    时长: ${formatDuration(file.duration)}
+                                                </p>
+                                                ${networkMetrics}
+                                                <small class="text-muted">上传时间: ${new Date(file.upload_time).toLocaleString()}</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        ${!isCurrent ? 
+                                            `<button class="btn btn-sm btn-outline-primary me-2" onclick="switchFile('${file.id}')">
+                                                <i class="fas fa-play"></i> 设为默认
+                                            </button>` : ''}
+                                        <button class="btn btn-sm btn-outline-danger" onclick="deleteFile('${file.id}')">
+                                            <i class="fas fa-trash"></i> 删除
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        `);
+                        container.append(fileItem);
+                    });
+                }
+            }).catch(function(error) {
+                // 如果获取文件列表失败，显示错误信息
+                console.error('加载文件列表失败:', error);
+                const container = $('#filesList');
+                container.empty();
+                container.html('<p class="text-danger">加载文件列表失败</p>');
+            });
+        }
+
+        // 初始化文件详情显示开关（默认隐藏，记住用户选择）
+        function initFileDetailsToggle() {
+            const storageKey = 'gb28181_show_file_details';
+            let checked = false;
+            try {
+                checked = localStorage.getItem(storageKey) === '1';
+            } catch (e) {
+                checked = false;
+            }
+            $('#showFileDetails').prop('checked', checked);
+            $('#filesList').toggleClass('show-file-details', checked);
+            $('#showFileDetails').on('change', function() {
+                const show = $(this).is(':checked');
+                $('#filesList').toggleClass('show-file-details', show);
+                try {
+                    localStorage.setItem(storageKey, show ? '1' : '0');
+                } catch (e) {
+                    // ignore localStorage errors
+                }
+            });
+        }
+
+        // 初始化文件上传
+        function initFileUpload() {
+            $('#fileInput').change(function() {
+                const file = this.files[0];
+                if (!file) return;
+                
+                const formData = new FormData();
+                formData.append('file', file);
+                
+                $('#uploadProgress').show();
+                $('#uploadProgressBar').css('width', '0%');
+                
+                $.ajax({
+                    url: '/api/files/upload',
+                    type: 'POST',
+                    data: formData,
+                    processData: false,
+                    contentType: false,
+                    xhr: function() {
+                        const xhr = new window.XMLHttpRequest();
+                        xhr.upload.addEventListener('progress', function(evt) {
+                            if (evt.lengthComputable) {
+                                const percentComplete = (evt.loaded / evt.total) * 100;
+                                $('#uploadProgressBar').css('width', percentComplete + '%');
+                            }
+                        });
+                        return xhr;
+                    },
+                    success: function(response) {
+                        if (response.success) {
+                            showNotification('文件上传成功', 'success');
+                            loadFilesList();
+                        } else {
+                            showNotification('文件上传失败: ' + response.message, 'error');
+                        }
+                    },
+                    error: function() {
+                        showNotification('文件上传失败', 'error');
+                    },
+                    complete: function() {
+                        $('#uploadProgress').hide();
+                        $('#fileInput').val('');
+                    }
+                });
+            });
+        }
+
+        // 切换文件
+        function switchFile(fileId) {
+            $.ajax({
+                url: '/api/files/switch',
+                type: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify({file_id: fileId}),
+                success: function(response) {
+                    if (response.success) {
+                        showNotification('默认文件切换成功（未单独指定视频源的通道生效）', 'success');
+                        loadFilesList();
+                        loadDeviceStatus();
+                        loadRTPStats();
+                    } else {
+                        showNotification('文件切换失败: ' + response.message, 'error');
+                    }
+                },
+                error: function(xhr, status, error) {
+                    // 处理HTTP错误响应
+                    let errorMessage = '文件切换失败';
+                    if (xhr.responseJSON && xhr.responseJSON.message) {
+                        errorMessage = xhr.responseJSON.message;
+                    }
+                    showNotification(errorMessage, 'error');
+                }
+            });
+        }
+
+        // 删除文件
+        function deleteFile(fileId) {
+            if (!confirm('确定要删除此文件吗？')) return;
+            
+            $.ajax({
+                url: '/api/files/' + fileId,
+                type: 'DELETE',
+                success: function(response) {
+                    if (response.success) {
+                        showNotification('文件删除成功', 'success');
+                        loadFilesList();
+                    } else {
+                        showNotification('文件删除失败: ' + response.message, 'error');
+                    }
+                },
+                error: function() {
+                    showNotification('文件删除失败', 'error');
+                }
+            });
+        }
+
+        // 重启设备
+        function restartDevice() {
+            if (!confirm('确定要重启设备吗？')) return;
+            
+            $.ajax({
+                url: '/api/device/restart',
+                type: 'POST',
+                timeout: 20000,
+                success: function(response) {
+                    if (response.success) {
+                        showNotification('设备重启成功', 'success');
+                        loadSIPStatus();
+                        loadDeviceStatus();
+                        loadRTPStats();
+                    } else {
+                        showNotification('设备重启失败: ' + response.message, 'error');
+                    }
+                },
+                error: function(xhr) {
+                    let msg = '设备重启失败';
+                    if (xhr.responseJSON && xhr.responseJSON.detail) {
+                        msg += ': ' + xhr.responseJSON.detail;
+                    } else if (xhr.responseJSON && xhr.responseJSON.message) {
+                        msg += ': ' + xhr.responseJSON.message;
+                    }
+                    showNotification(msg, 'error');
+                }
+            });
+        }
+
+        // 显示通知
+        function showNotification(message, type) {
+            const alertClass = type === 'success' ? 'alert-success' : 'alert-danger';
+            const alert = $(`
+                <div class="alert ${alertClass} alert-dismissible fade show position-fixed" 
+                     style="top: 20px; right: 20px; z-index: 9999;">
+                    ${message}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            `);
+            
+            $('body').append(alert);
+            
+            setTimeout(function() {
+                alert.alert('close');
+            }, 5000);
+        }
+
+        // 格式化文件大小
+        function formatFileSize(bytes) {
+            if (bytes === 0 || !bytes) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        // 格式化时长
+        function formatDuration(durationStr) {
+            // durationStr 是类似 "10.721ms" 的字符串
+            if (!durationStr) return '0:00';
+            
+            // 解析时长字符串
+            if (durationStr.endsWith('ms')) {
+                // 毫秒格式
+                const ms = parseFloat(durationStr.replace('ms', ''));
+                const seconds = ms / 1000;
+                const minutes = Math.floor(seconds / 60);
+                const secs = Math.floor(seconds % 60);
+                return `${minutes}:${String(secs).padStart(2, '0')}`;
+            } else if (durationStr.endsWith('s')) {
+                // 秒格式
+                const seconds = parseFloat(durationStr.replace('s', ''));
+                const minutes = Math.floor(seconds / 60);
+                const secs = Math.floor(seconds % 60);
+                return `${minutes}:${String(secs).padStart(2, '0')}`;
+            } else {
+                // 其他格式
+                return durationStr;
+            }
+        }
+
+        // 加载配置数据
+        function loadConfigData() {
+            // 同时加载所有配置与文件列表（文件列表用于通道视频源下拉选择）
+            Promise.all([
+                $.get('/api/config/sip'),
+                $.get('/api/config/device'),
+                $.get('/api/config/rtp'),
+                $.get('/api/config/channels'),
+                $.get('/api/files')
+            ]).then(function(responses) {
+                const [sipResponse, deviceResponse, rtpResponse, channelsResponse, filesResponse] = responses;
+                
+                // 加载SIP配置
+                if (sipResponse.success && sipResponse.data) {
+                    const sipData = sipResponse.data;
+                    $('#sipConfigForm input[name="device_id"]').val(sipData.device_id || '');
+                    $('#sipConfigForm input[name="platform_id"]').val(sipData.platform_id || '');
+                    $('#sipConfigForm input[name="server_ip"]').val(sipData.server_ip || '');
+                    $('#sipConfigForm input[name="server_port"]').val(sipData.server_port || '');
+                    $('#sipConfigForm input[name="domain"]').val(sipData.domain || '');
+                    $('#sipConfigForm input[name="username"]').val(sipData.username || '');
+                    $('#sipConfigForm input[name="heartbeat_interval"]').val(sipData.heartbeat_interval || 60);
+                    $('#sipConfigForm input[name="expires"]').val(sipData.expires || 3600);
+                    $('#sipConfigForm select[name="transport"]').val(sipData.transport || 'UDP');
+                    // 注意：密码字段通常不回显，保持为空
+                    $('#sipConfigForm input[name="password"]').val('');
+                }
+                
+                // 加载设备配置
+                if (deviceResponse.success && deviceResponse.data) {
+                    const deviceData = deviceResponse.data;
+                    $('#deviceConfigForm input[name="name"]').val(deviceData.name || '');
+                    $('#deviceConfigForm input[name="manufacturer"]').val(deviceData.manufacturer || '');
+                    $('#deviceConfigForm input[name="model"]').val(deviceData.model || '');
+                    $('#deviceConfigForm input[name="civil_code"]').val(deviceData.civil_code || '');
+                    $('#deviceConfigForm input[name="address"]').val(deviceData.address || '');
+                    $('#deviceConfigForm input[name="owner"]').val(deviceData.owner || '');
+                }
+
+                // 加载通道配置与可选视频源文件
+                availableFiles = (filesResponse && filesResponse.success && filesResponse.data) ? filesResponse.data : [];
+                channelsConfig = (channelsResponse && channelsResponse.success && channelsResponse.data) ? channelsResponse.data : [];
+                renderChannelsList(channelsConfig);
+                
+                console.log('配置数据加载完成');
+            }).catch(function(error) {
+                console.error('加载配置数据失败:', error);
+                showNotification('加载配置数据失败', 'error');
+            });
+        }
+
+        // HTML转义（用于通道/文件名渲染）
+        function escapeHtml(value) {
+            return String(value === undefined || value === null ? '' : value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // 生成通道视频源下拉选项（值为文件名，留空表示使用默认当前文件）
+        function buildChannelSourceOptions(selected) {
+            let html = '<option value="">默认（当前文件）</option>';
+            let found = !selected;
+            const files = availableFiles.slice().sort(function(a, b) {
+                return new Date(b.upload_time) - new Date(a.upload_time);
+            });
+            files.forEach(function(file) {
+                const value = file.name || '';
+                if (!value) return;
+                if (value === selected) found = true;
+                html += '<option value="' + escapeHtml(value) + '"' + (value === selected ? ' selected' : '') + '>' + escapeHtml(value) + '</option>';
+            });
+            if (!found && selected) {
+                html += '<option value="' + escapeHtml(selected) + '" selected>' + escapeHtml(selected) + '（文件不存在）</option>';
+            }
+            return html;
+        }
+
+        // 渲染通道配置列表
+        function renderChannelsList(channels) {
+            const container = $('#channelsList');
+            container.empty();
+            if (!channels || channels.length === 0) {
+                addChannelRow({id: '', name: '', source: ''});
+                return;
+            }
+            channels.forEach(function(ch) {
+                addChannelRow(ch || {});
+            });
+        }
+
+        // 添加一行通道配置
+        function addChannelRow(ch) {
+            const row = $(
+                '<div class="channel-row border rounded p-3 mb-2">' +
+                    '<div class="row g-2 align-items-end">' +
+                        '<div class="col-md-4">' +
+                            '<label class="form-label">通道ID（20位）</label>' +
+                            '<input type="text" class="form-control channel-id" maxlength="20" value="' + escapeHtml(ch.id || '') + '">' +
+                        '</div>' +
+                        '<div class="col-md-3">' +
+                            '<label class="form-label">通道名称</label>' +
+                            '<input type="text" class="form-control channel-name" value="' + escapeHtml(ch.name || '') + '">' +
+                        '</div>' +
+                        '<div class="col-md-4">' +
+                            '<label class="form-label">视频源</label>' +
+                            '<select class="form-control channel-source">' + buildChannelSourceOptions(ch.source || '') + '</select>' +
+                        '</div>' +
+                        '<div class="col-md-1">' +
+                            '<button type="button" class="btn btn-outline-danger remove-channel-btn" title="删除通道"><i class="fas fa-trash"></i></button>' +
+                        '</div>' +
+                    '</div>' +
+                '</div>'
+            );
+            $('#channelsList').append(row);
+        }
+
+        // 收集通道配置
+        function collectChannelsConfig() {
+            const channels = [];
+            $('#channelsList .channel-row').each(function() {
+                channels.push({
+                    id: $(this).find('.channel-id').val().trim(),
+                    name: $(this).find('.channel-name').val().trim(),
+                    source: $(this).find('.channel-source').val() || ''
+                });
+            });
+            return channels;
+        }
+
+        // 提交SIP配置
+        $('#sipConfigForm').submit(function(e) {
+            e.preventDefault();
+            
+            const formData = {
+                device_id: $(this).find('input[name="device_id"]').val(),
+                platform_id: $(this).find('input[name="platform_id"]').val(),
+                server_ip: $(this).find('input[name="server_ip"]').val(),
+                server_port: parseInt($(this).find('input[name="server_port"]').val()),
+                domain: $(this).find('input[name="domain"]').val(),
+                username: $(this).find('input[name="username"]').val(),
+                password: $(this).find('input[name="password"]').val(),
+                heartbeat_interval: parseInt($(this).find('input[name="heartbeat_interval"]').val()),
+                expires: parseInt($(this).find('input[name="expires"]').val()),
+                transport: $(this).find('select[name="transport"]').val()
+            };
+            
+            // 只有密码字段不为空时才发送
+            if (!formData.password) {
+                delete formData.password;
+            }
+            
+            $.ajax({
+                url: '/api/config/sip',
+                type: 'PUT',
+                contentType: 'application/json',
+                data: JSON.stringify(formData),
+                success: function(response) {
+                    if (response.success) {
+                        showNotification('SIP配置保存成功', 'success');
+                    } else {
+                        showNotification('SIP配置保存失败: ' + response.message, 'error');
+                    }
+                },
+                error: function() {
+                    showNotification('SIP配置保存失败', 'error');
+                }
+            });
+        });
+
+        // 添加通道按钮
+        $('#addChannelBtn').click(function() {
+            addChannelRow({id: '', name: '', source: ''});
+        });
+
+        // 删除通道按钮（事件委托）
+        $('#channelsList').on('click', '.remove-channel-btn', function() {
+            if ($('#channelsList .channel-row').length <= 1) {
+                showNotification('至少保留一个通道', 'error');
+                return;
+            }
+            $(this).closest('.channel-row').remove();
+        });
+
+        // 保存通道配置
+        $('#saveChannelsBtn').click(function() {
+            const channels = collectChannelsConfig();
+            $.ajax({
+                url: '/api/config/channels',
+                type: 'PUT',
+                contentType: 'application/json',
+                data: JSON.stringify({channels: channels}),
+                success: function(response) {
+                    if (response.success) {
+                        showNotification('通道配置保存成功', 'success');
+                        loadConfigData();
+                    } else {
+                        showNotification('通道配置保存失败: ' + response.message, 'error');
+                    }
+                },
+                error: function(xhr) {
+                    let msg = '通道配置保存失败';
+                    if (xhr.responseJSON && xhr.responseJSON.detail) {
+                        msg += ': ' + xhr.responseJSON.detail;
+                    } else if (xhr.responseJSON && xhr.responseJSON.message) {
+                        msg += ': ' + xhr.responseJSON.message;
+                    }
+                    showNotification(msg, 'error');
+                }
+            });
+        });
+
+        // 提交设备配置
+        $('#deviceConfigForm').submit(function(e) {
+            e.preventDefault();
+            
+            const formData = {
+                name: $(this).find('input[name="name"]').val(),
+                manufacturer: $(this).find('input[name="manufacturer"]').val(),
+                model: $(this).find('input[name="model"]').val(),
+                civil_code: $(this).find('input[name="civil_code"]').val(),
+                address: $(this).find('input[name="address"]').val(),
+                owner: $(this).find('input[name="owner"]').val()
+            };
+            
+            $.ajax({
+                url: '/api/config/device',
+                type: 'PUT',
+                contentType: 'application/json',
+                data: JSON.stringify(formData),
+                success: function(response) {
+                    if (response.success) {
+                        showNotification('设备配置保存成功', 'success');
+                    } else {
+                        showNotification('设备配置保存失败: ' + response.message, 'error');
+                    }
+                },
+                error: function() {
+                    showNotification('设备配置保存失败', 'error');
+                }
+            });
+        });
+    </script>
+</body>
+</html>
